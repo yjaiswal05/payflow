@@ -1,7 +1,11 @@
 package com.payflow.paymentapi.controller;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -28,10 +32,13 @@ public class PaymentController {
     @PostMapping
     public Mono<ResponseEntity<PaymentResponse>> createPayment(
             @Valid @RequestBody CreatePaymentRequest request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @AuthenticationPrincipal Jwt jwt) {
+        UUID authenticatedUserId = UUID.fromString(jwt.getSubject());
+
         return paymentService.createPayment(
                         request.orderId(),
-                        request.userId(),
+                        authenticatedUserId,
                         request.amount(),
                         request.currency(),
                         idempotencyKey)

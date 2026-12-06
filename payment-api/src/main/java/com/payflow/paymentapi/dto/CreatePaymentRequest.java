@@ -1,7 +1,6 @@
 package com.payflow.paymentapi.dto;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -13,9 +12,6 @@ public record CreatePaymentRequest(
         @NotBlank
         @Size(max = 100)
         String orderId,
-
-        @NotNull
-        UUID userId,
 
         @NotNull
         @DecimalMin("0.01")

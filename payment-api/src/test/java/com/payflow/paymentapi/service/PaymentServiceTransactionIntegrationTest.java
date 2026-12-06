@@ -14,7 +14,10 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-@SpringBootTest(properties = "spring.task.scheduling.enabled=false")
+@SpringBootTest(properties = {
+        "spring.task.scheduling.enabled=false",
+        "security.jwt.secret=01234567890123456789012345678901"
+})
 class PaymentServiceTransactionIntegrationTest {
 
     @Autowired
