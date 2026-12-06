@@ -61,6 +61,8 @@ public class OutboxEventRepositoryCustomImpl implements OutboxEventRepositoryCus
             UPDATE outbox_events
             SET status = 'PUBLISHED',
                 published_at = CURRENT_TIMESTAMP,
+                next_attempt_at = NULL,
+                last_error = NULL,
                 updated_at = CURRENT_TIMESTAMP,
                 version = version + 1
             WHERE id = :eventId

@@ -142,7 +142,7 @@ public class PaymentService {
         outboxEvent.setId(UUID.randomUUID());
         outboxEvent.setAggregateId(payment.getId());
         outboxEvent.setEventType("PAYMENT_CREATED");
-        outboxEvent.setPayload(Json.of(createPaymentCreatedPayload(payment)));
+        outboxEvent.setPayload(Json.of(createPaymentCreatedPayload(payment, outboxEvent)));
         outboxEvent.setStatus(OutboxEventStatus.PENDING);
         outboxEvent.setAttempts(0);
         outboxEvent.setNextAttemptAt(now);
@@ -154,8 +154,10 @@ public class PaymentService {
         return outboxEvent;
     }
 
-    private String createPaymentCreatedPayload(Payment payment) {
+    private String createPaymentCreatedPayload(Payment payment, OutboxEvent outboxEvent) {
         Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", outboxEvent.getId());
+        payload.put("eventType", outboxEvent.getEventType());
         payload.put("paymentId", payment.getId());
         payload.put("orderId", payment.getOrderId());
         payload.put("userId", payment.getUserId());

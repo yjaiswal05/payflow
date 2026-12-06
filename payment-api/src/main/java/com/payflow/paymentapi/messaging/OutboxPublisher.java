@@ -54,7 +54,7 @@ public class OutboxPublisher {
                 .toFuture();
     }
 
-    private Mono<Void> publishEvent(OutboxEvent event) {
+    Mono<Void> publishEvent(OutboxEvent event) {
         final String payload;
         try {
             payload = event.getPayload().asString();
@@ -62,30 +62,66 @@ public class OutboxPublisher {
             log.error(
                     "Failed to read payload for outbox event id={}, aggregateId={}, eventType={}",
                     event.getId(), event.getAggregateId(), event.getEventType(), error);
-            return Mono.empty();
+
+            String errorMessage = error.getMessage();
+            if (errorMessage == null || errorMessage.isBlank()) {
+                errorMessage = "Unreadable outbox payload: " + error.getClass().getSimpleName();
+            } else {
+                errorMessage = "Unreadable outbox payload: " + errorMessage;
+            }
+
+            return outboxEventRepository.markAsFailed(event.getId(), errorMessage)
+                    .flatMap(markedFailed -> {
+                        if (markedFailed) {
+                            log.error(
+                                    "Marked outbox event FAILED due to unreadable payload id={}, aggregateId={}, eventType={}",
+                                    event.getId(), event.getAggregateId(), event.getEventType());
+                        } else {
+                            log.error(
+                                    "Failed to mark outbox event FAILED due to unreadable payload; database update affected no event id={}, aggregateId={}, eventType={}",
+                                    event.getId(), event.getAggregateId(), event.getEventType());
+                        }
+                        return Mono.<Void>empty();
+                    })
+                    .onErrorResume(databaseError -> {
+                        log.error(
+                                "Database error while marking unreadable-payload outbox event FAILED id={}, aggregateId={}, eventType={}",
+                                event.getId(), event.getAggregateId(), event.getEventType(), databaseError);
+                        return Mono.<Void>empty();
+                    });
         }
 
-        return paymentEventProducer.publishPaymentEvent(event.getAggregateId(), payload)
-                .then(Mono.defer(() -> outboxEventRepository.markAsPublished(event.getId())
-                        .flatMap(markedPublished -> {
-                            if (markedPublished) {
-                                log.info(
-                                        "Successfully published and marked PUBLISHED outbox event id={}, aggregateId={}, eventType={}",
-                                        event.getId(), event.getAggregateId(), event.getEventType());
-                            } else {
-                                log.error(
-                                        "Kafka publish succeeded but outbox event was not marked PUBLISHED: id={}, aggregateId={}, eventType={}",
-                                        event.getId(), event.getAggregateId(), event.getEventType());
-                            }
-                            return Mono.<Void>empty();
-                        })
-                        .onErrorResume(error -> {
+        Mono<Boolean> kafkaPublished = paymentEventProducer
+                .publishPaymentEvent(event.getAggregateId(), payload)
+                .thenReturn(true)
+                .onErrorResume(error ->
+                        handleKafkaPublishFailure(event, error).thenReturn(false));
+
+        return kafkaPublished.flatMap(published -> {
+            if (!published) {
+                return Mono.empty();
+            }
+
+            return outboxEventRepository.markAsPublished(event.getId())
+                    .flatMap(markedPublished -> {
+                        if (!markedPublished) {
+                            IllegalStateException error = new IllegalStateException(
+                                    "Outbox event was not marked PUBLISHED: id=" + event.getId());
                             log.error(
-                                    "Failed to mark outbox event PUBLISHED after Kafka success: id={}, aggregateId={}, eventType={}",
+                                    "Kafka publish succeeded but outbox event was not marked PUBLISHED: id={}, aggregateId={}, eventType={}",
                                     event.getId(), event.getAggregateId(), event.getEventType(), error);
-                            return Mono.<Void>empty();
-                        })))
-                .onErrorResume(error -> handleKafkaPublishFailure(event, error));
+                            return Mono.error(error);
+                        }
+
+                        log.info(
+                                "Successfully published and marked PUBLISHED outbox event id={}, aggregateId={}, eventType={}",
+                                event.getId(), event.getAggregateId(), event.getEventType());
+                        return Mono.<Void>empty();
+                    })
+                    .doOnError(error -> log.error(
+                            "Failed to mark outbox event PUBLISHED after Kafka success: id={}, aggregateId={}, eventType={}",
+                            event.getId(), event.getAggregateId(), event.getEventType(), error));
+        });
     }
 
     private Mono<Void> handleKafkaPublishFailure(OutboxEvent event, Throwable error) {
