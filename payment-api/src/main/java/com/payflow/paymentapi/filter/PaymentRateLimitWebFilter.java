@@ -2,6 +2,8 @@ package com.payflow.paymentapi.filter;
 
 import java.util.Optional;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.payflow.paymentapi.service.RedisRateLimitResult;
 import com.payflow.paymentapi.service.RedisRateLimitService;
 import org.springframework.http.HttpMethod;
@@ -19,9 +21,23 @@ public class PaymentRateLimitWebFilter implements WebFilter {
     private static final long MAX_REQUESTS = 30L;
 
     private final RedisRateLimitService redisRateLimitService;
+    private final Counter allowedCounter;
+    private final Counter rejectedCounter;
+    private final Counter redisErrorCounter;
 
-    public PaymentRateLimitWebFilter(RedisRateLimitService redisRateLimitService) {
+    public PaymentRateLimitWebFilter(
+            RedisRateLimitService redisRateLimitService,
+            MeterRegistry meterRegistry) {
         this.redisRateLimitService = redisRateLimitService;
+        this.allowedCounter = Counter.builder("payment.rate_limit.allowed")
+                .tag("endpoint", "/api/v1/payments")
+                .register(meterRegistry);
+        this.rejectedCounter = Counter.builder("payment.rate_limit.rejected")
+                .tag("endpoint", "/api/v1/payments")
+                .register(meterRegistry);
+        this.redisErrorCounter = Counter.builder("payment.rate_limit.redis_error")
+                .tag("endpoint", "/api/v1/payments")
+                .register(meterRegistry);
     }
 
     @Override
@@ -54,6 +70,7 @@ public class PaymentRateLimitWebFilter implements WebFilter {
 
                     return rateLimitCheck.flatMap(optionalResult -> {
                         if (optionalResult.isEmpty()) {
+                            redisErrorCounter.increment();
                             exchange.getResponse().setStatusCode(
                                     HttpStatus.SERVICE_UNAVAILABLE);
                             exchange.getResponse().getHeaders()
@@ -67,6 +84,7 @@ public class PaymentRateLimitWebFilter implements WebFilter {
                             exchange.getResponse().getHeaders()
                                     .set("X-RateLimit-Remaining",
                                             String.valueOf(result.remainingRequests()));
+                            allowedCounter.increment();
                             return chain.filter(exchange);
                         }
 
@@ -76,6 +94,7 @@ public class PaymentRateLimitWebFilter implements WebFilter {
                                         String.valueOf(result.retryAfterSeconds()));
                         exchange.getResponse().getHeaders()
                                 .set("X-RateLimit-Remaining", "0");
+                        rejectedCounter.increment();
                         return exchange.getResponse().setComplete();
                     });
                 });

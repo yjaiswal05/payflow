@@ -20,6 +20,8 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
 import com.payflow.paymentapi.filter.PaymentRateLimitWebFilter;
 import com.payflow.paymentapi.service.RedisRateLimitService;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 @Configuration
 @EnableWebFluxSecurity
 public class SecurityConfig {
@@ -53,7 +55,8 @@ public class SecurityConfig {
     public SecurityWebFilterChain securityWebFilterChain(
             ServerHttpSecurity http,
             ReactiveJwtDecoder reactiveJwtDecoder,
-            RedisRateLimitService redisRateLimitService) {
+            RedisRateLimitService redisRateLimitService,
+            MeterRegistry meterRegistry) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
@@ -65,7 +68,7 @@ public class SecurityConfig {
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtDecoder(reactiveJwtDecoder)))
-                .addFilterAfter(new PaymentRateLimitWebFilter(redisRateLimitService), SecurityWebFiltersOrder.AUTHORIZATION)
+                .addFilterAfter(new PaymentRateLimitWebFilter(redisRateLimitService, meterRegistry), SecurityWebFiltersOrder.AUTHORIZATION)
                 .build();
     }
 }

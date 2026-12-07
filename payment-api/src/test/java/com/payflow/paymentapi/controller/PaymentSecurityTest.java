@@ -9,12 +9,16 @@ import com.payflow.paymentapi.entity.Payment;
 import com.payflow.paymentapi.service.PaymentService;
 import com.payflow.paymentapi.service.RedisRateLimitResult;
 import com.payflow.paymentapi.service.RedisRateLimitService;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -25,7 +29,7 @@ import reactor.core.publisher.Mono;
         value = PaymentController.class,
         properties = "security.jwt.secret=01234567890123456789012345678901"
 )
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, PaymentSecurityTest.MeterRegistryTestConfig.class})
 class PaymentSecurityTest {
 
     @Autowired
@@ -129,5 +133,13 @@ class PaymentSecurityTest {
                 new BigDecimal("499.99"),
                 "INR",
                 "jwt-test-001");
+    }
+
+    @TestConfiguration
+    static class MeterRegistryTestConfig {
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
     }
 }

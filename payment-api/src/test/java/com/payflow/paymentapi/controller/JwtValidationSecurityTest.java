@@ -1,5 +1,15 @@
 package com.payflow.paymentapi.controller;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
@@ -14,17 +24,12 @@ import com.payflow.paymentapi.config.SecurityConfig;
 import com.payflow.paymentapi.service.PaymentService;
 import com.payflow.paymentapi.service.RedisRateLimitService;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.reactive.server.WebTestClient;
 
 @WebFluxTest(
         value = PaymentController.class,
         properties = "security.jwt.secret=01234567890123456789012345678901"
 )
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtValidationSecurityTest.MeterRegistryTestConfig.class})
 class JwtValidationSecurityTest {
 
     private static final String TEST_SECRET = "01234567890123456789012345678901";
@@ -108,5 +113,13 @@ class JwtValidationSecurityTest {
                 claims);
         signedJwt.sign(new MACSigner(secret.getBytes(StandardCharsets.UTF_8)));
         return signedJwt.serialize();
+    }
+
+    @TestConfiguration
+    static class MeterRegistryTestConfig {
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
     }
 }

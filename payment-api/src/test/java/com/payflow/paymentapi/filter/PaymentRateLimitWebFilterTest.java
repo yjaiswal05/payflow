@@ -1,10 +1,8 @@
 package com.payflow.paymentapi.filter;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.UUID;
-
-import com.payflow.paymentapi.service.RedisRateLimitResult;
-import com.payflow.paymentapi.service.RedisRateLimitService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +15,10 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.WebFilterChain;
+
+import com.payflow.paymentapi.service.RedisRateLimitResult;
+import com.payflow.paymentapi.service.RedisRateLimitService;
+
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -28,8 +30,9 @@ class PaymentRateLimitWebFilterTest {
     void allowedPaymentRequestSetsRemainingHeaderAndContinues() {
         RedisRateLimitService redisRateLimitService =
                 Mockito.mock(RedisRateLimitService.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         PaymentRateLimitWebFilter filter =
-                new PaymentRateLimitWebFilter(redisRateLimitService);
+                new PaymentRateLimitWebFilter(redisRateLimitService, meterRegistry);
 
         UUID userId = UUID.randomUUID();
         Jwt jwt = Jwt.withTokenValue("test-token")
@@ -79,14 +82,20 @@ class PaymentRateLimitWebFilterTest {
                 "rate-limit:payments:" + userId,
                 60L,
                 30L);
+        assertEquals(1.0,
+                meterRegistry.get("payment.rate_limit.allowed")
+                        .tag("endpoint", "/api/v1/payments")
+                        .counter()
+                        .count());
     }
 
     @Test
     void rejectedPaymentRequestReturns429WithoutContinuing() {
         RedisRateLimitService redisRateLimitService =
                 Mockito.mock(RedisRateLimitService.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         PaymentRateLimitWebFilter filter =
-                new PaymentRateLimitWebFilter(redisRateLimitService);
+                new PaymentRateLimitWebFilter(redisRateLimitService, meterRegistry);
 
         UUID userId = UUID.randomUUID();
         Jwt jwt = Jwt.withTokenValue("test-token")
@@ -137,14 +146,20 @@ class PaymentRateLimitWebFilterTest {
                 60L,
                 30L);
         Mockito.verify(chain, Mockito.never()).filter(exchange);
+        assertEquals(1.0,
+                meterRegistry.get("payment.rate_limit.rejected")
+                        .tag("endpoint", "/api/v1/payments")
+                        .counter()
+                        .count());
     }
 
     @Test
     void getPaymentsBypassesRateLimiter() {
         RedisRateLimitService redisRateLimitService =
                 Mockito.mock(RedisRateLimitService.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         PaymentRateLimitWebFilter filter =
-                new PaymentRateLimitWebFilter(redisRateLimitService);
+                new PaymentRateLimitWebFilter(redisRateLimitService, meterRegistry);
 
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.method(HttpMethod.GET, "/api/v1/payments"));
@@ -163,8 +178,9 @@ class PaymentRateLimitWebFilterTest {
     void loginBypassesRateLimiter() {
         RedisRateLimitService redisRateLimitService =
                 Mockito.mock(RedisRateLimitService.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         PaymentRateLimitWebFilter filter =
-                new PaymentRateLimitWebFilter(redisRateLimitService);
+                new PaymentRateLimitWebFilter(redisRateLimitService, meterRegistry);
 
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.method(HttpMethod.POST, "/api/v1/auth/login"));
@@ -183,8 +199,9 @@ class PaymentRateLimitWebFilterTest {
     void redisFailureReturns503WithoutContinuing() {
         RedisRateLimitService redisRateLimitService =
                 Mockito.mock(RedisRateLimitService.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         PaymentRateLimitWebFilter filter =
-                new PaymentRateLimitWebFilter(redisRateLimitService);
+                new PaymentRateLimitWebFilter(redisRateLimitService, meterRegistry);
 
         UUID userId = UUID.randomUUID();
         Jwt jwt = Jwt.withTokenValue("test-token")
@@ -225,5 +242,20 @@ class PaymentRateLimitWebFilterTest {
                 60L,
                 30L);
         Mockito.verify(chain, Mockito.never()).filter(exchange);
+        assertEquals(1.0,
+                meterRegistry.get("payment.rate_limit.redis_error")
+                        .tag("endpoint", "/api/v1/payments")
+                        .counter()
+                        .count());
     }
+    private void assertAllCountersZero(SimpleMeterRegistry meterRegistry) {
+    assertEquals(0.0, meterRegistry.get("payment.rate_limit.allowed")
+            .tag("endpoint", "/api/v1/payments").counter().count());
+
+    assertEquals(0.0, meterRegistry.get("payment.rate_limit.rejected")
+            .tag("endpoint", "/api/v1/payments").counter().count());
+
+    assertEquals(0.0, meterRegistry.get("payment.rate_limit.redis_error")
+            .tag("endpoint", "/api/v1/payments").counter().count());
+}
 }
