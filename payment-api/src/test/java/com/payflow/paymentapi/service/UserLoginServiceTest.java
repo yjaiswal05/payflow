@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class UserLoginServiceTest {
 
+    private static final String DUMMY_BCRYPT_HASH =
+            "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
     @Test
     void existingUserWithIncorrectPasswordEmitsInvalidCredentials() {
         UserRepository userRepository = Mockito.mock(UserRepository.class);
@@ -52,27 +55,32 @@ class UserLoginServiceTest {
 
     @Test
     void unknownEmailEmitsInvalidCredentials() {
-        UserRepository userRepository = Mockito.mock(UserRepository.class);
-        PasswordEncoder passwordEncoder = Mockito.mock(PasswordEncoder.class);
-        JwtTokenService jwtTokenService = Mockito.mock(JwtTokenService.class);
-        UserLoginService loginService = new UserLoginService(
-                userRepository,
-                passwordEncoder,
-                jwtTokenService);
+        for (boolean dummyMatches : new boolean[] { false, true }) {
+            UserRepository userRepository = Mockito.mock(UserRepository.class);
+            PasswordEncoder passwordEncoder = Mockito.mock(PasswordEncoder.class);
+            JwtTokenService jwtTokenService = Mockito.mock(JwtTokenService.class);
+            UserLoginService loginService = new UserLoginService(
+                    userRepository,
+                    passwordEncoder,
+                    jwtTokenService);
 
-        Mockito.when(userRepository.findByEmail("unknown@example.com"))
-                .thenReturn(Mono.empty());
+            Mockito.when(userRepository.findByEmail("unknown@example.com"))
+                    .thenReturn(Mono.empty());
+            Mockito.when(passwordEncoder.matches("AnyPassword123", DUMMY_BCRYPT_HASH))
+                    .thenReturn(dummyMatches);
 
-        LoginRequest request = new LoginRequest(
-                " Unknown@Example.com ",
-                "AnyPassword123");
+            LoginRequest request = new LoginRequest(
+                    " Unknown@Example.com ",
+                    "AnyPassword123");
 
-        StepVerifier.create(loginService.login(request))
-                .expectErrorSatisfies(error ->
-                        assertInstanceOf(InvalidCredentialsException.class, error))
-                .verify();
+            StepVerifier.create(loginService.login(request))
+                    .expectErrorSatisfies(error ->
+                            assertInstanceOf(InvalidCredentialsException.class, error))
+                    .verify();
 
-        Mockito.verifyNoInteractions(passwordEncoder);
-        Mockito.verifyNoInteractions(jwtTokenService);
+            Mockito.verify(passwordEncoder, Mockito.times(1))
+                    .matches("AnyPassword123", DUMMY_BCRYPT_HASH);
+            Mockito.verifyNoInteractions(jwtTokenService);
+        }
     }
 }

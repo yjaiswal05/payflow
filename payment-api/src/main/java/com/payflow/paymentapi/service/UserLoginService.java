@@ -16,6 +16,8 @@ public class UserLoginService {
 
     private static final String TOKEN_TYPE = "Bearer";
     private static final long EXPIRES_IN = 900L;
+    private static final String DUMMY_BCRYPT_HASH =
+            "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -43,15 +45,18 @@ public class UserLoginService {
         }
 
         return userRepository.findByEmail(normalizedEmail)
-                .switchIfEmpty(Mono.error(new InvalidCredentialsException()))
-                .flatMap(user -> {
-                    if (!passwordEncoder.matches(
+                .map(user -> new LoginCandidate(user, user.getPasswordHash()))
+                .defaultIfEmpty(new LoginCandidate(null, DUMMY_BCRYPT_HASH))
+                .flatMap(candidate -> {
+                    boolean passwordMatches = passwordEncoder.matches(
                             request.password(),
-                            user.getPasswordHash())) {
+                            candidate.passwordHash());
+
+                    if (candidate.user() == null || !passwordMatches) {
                         return Mono.error(new InvalidCredentialsException());
                     }
 
-                    String accessToken = jwtTokenService.generateToken(user.getId());
+                    String accessToken = jwtTokenService.generateToken(candidate.user().getId());
                     return Mono.just(new LoginResponse(
                             accessToken,
                             TOKEN_TYPE,
@@ -64,5 +69,11 @@ public class UserLoginService {
             return "";
         }
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private record LoginCandidate(
+            com.payflow.paymentapi.entity.User user,
+            String passwordHash
+    ) {
     }
 }
