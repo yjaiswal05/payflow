@@ -11,10 +11,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+
+import com.payflow.paymentapi.filter.PaymentRateLimitWebFilter;
+import com.payflow.paymentapi.service.RedisRateLimitService;
 
 @Configuration
 @EnableWebFluxSecurity
@@ -48,7 +52,8 @@ public class SecurityConfig {
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(
             ServerHttpSecurity http,
-            ReactiveJwtDecoder reactiveJwtDecoder) {
+            ReactiveJwtDecoder reactiveJwtDecoder,
+            RedisRateLimitService redisRateLimitService) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
@@ -60,6 +65,7 @@ public class SecurityConfig {
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtDecoder(reactiveJwtDecoder)))
+                .addFilterAfter(new PaymentRateLimitWebFilter(redisRateLimitService), SecurityWebFiltersOrder.AUTHORIZATION)
                 .build();
     }
 }

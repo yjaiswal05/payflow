@@ -12,6 +12,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.payflow.paymentapi.config.SecurityConfig;
 import com.payflow.paymentapi.service.PaymentService;
+import com.payflow.paymentapi.service.RedisRateLimitService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
@@ -33,6 +34,9 @@ class JwtValidationSecurityTest {
 
     @MockitoBean
     private PaymentService paymentService;
+
+    @MockitoBean
+    private RedisRateLimitService redisRateLimitService;
 
     @Test
     void invalidSignatureReturnsUnauthorized() throws Exception {

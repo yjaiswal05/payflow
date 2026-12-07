@@ -7,6 +7,8 @@ import java.util.UUID;
 import com.payflow.paymentapi.config.SecurityConfig;
 import com.payflow.paymentapi.entity.Payment;
 import com.payflow.paymentapi.service.PaymentService;
+import com.payflow.paymentapi.service.RedisRateLimitResult;
+import com.payflow.paymentapi.service.RedisRateLimitService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -31,6 +33,9 @@ class PaymentSecurityTest {
 
     @MockitoBean
     private PaymentService paymentService;
+
+    @MockitoBean
+    private RedisRateLimitService redisRateLimitService;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -57,6 +62,8 @@ class PaymentSecurityTest {
                         """)
                 .exchange()
                 .expectStatus().isUnauthorized();
+
+        Mockito.verifyNoInteractions(redisRateLimitService);
     }
 
     @Test
@@ -78,6 +85,16 @@ class PaymentSecurityTest {
                         "INR",
                         "jwt-test-001"))
                 .thenReturn(Mono.just(payment));
+
+        Mockito.when(redisRateLimitService.checkLimit(
+                        Mockito.anyString(),
+                        Mockito.eq(60L),
+                        Mockito.eq(30L)))
+                .thenReturn(Mono.just(new RedisRateLimitResult(
+                        true,
+                        1L,
+                        29L,
+                        0L)));
 
         WebTestClient authenticatedClient = WebTestClient
                 .bindToApplicationContext(applicationContext)
