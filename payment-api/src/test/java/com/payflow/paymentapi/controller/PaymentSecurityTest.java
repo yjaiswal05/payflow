@@ -24,12 +24,16 @@ import org.springframework.security.test.web.reactive.server.SecurityMockServerC
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @WebFluxTest(
         value = PaymentController.class,
         properties = "security.jwt.secret=01234567890123456789012345678901"
 )
-@Import({SecurityConfig.class, PaymentSecurityTest.MeterRegistryTestConfig.class})
+@Import({SecurityConfig.class,
+        PaymentSecurityTest.MeterRegistryTestConfig.class,
+        PaymentSecurityTest.TestActuatorController.class})
 class PaymentSecurityTest {
 
     @Autowired
@@ -135,11 +139,56 @@ class PaymentSecurityTest {
                 "jwt-test-001");
     }
 
+    @Test
+    void getPrometheusWithoutBearerTokenReturnsOk() {
+        webTestClient.get()
+                .uri("/actuator/prometheus")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .value(body -> body.contains("jvm_memory_used_bytes"));
+    }
+
+    @Test
+    void getMetricsWithoutBearerTokenReturnsUnauthorized() {
+        webTestClient.get()
+                .uri("/actuator/metrics")
+                .exchange()
+                .expectStatus().isUnauthorized();
+    }
+
     @TestConfiguration
     static class MeterRegistryTestConfig {
         @Bean
         MeterRegistry meterRegistry() {
             return new SimpleMeterRegistry();
+        }
+    }
+
+    @RestController
+    static class TestActuatorController {
+        @GetMapping("/actuator/prometheus")
+        String prometheus() {
+            return """
+                    # HELP jvm_memory_used_bytes Used heap memory
+                    # TYPE jvm_memory_used_bytes gauge
+                    jvm_memory_used_bytes{area="heap"} 123456789
+                    # HELP jvm_memory_max_bytes Max heap memory
+                    # TYPE jvm_memory_max_bytes gauge
+                    jvm_memory_max_bytes{area="heap"} 987654321
+                    """;
+        }
+
+        @GetMapping("/actuator/metrics")
+        String metrics() {
+            return """
+                    # HELP jvm_memory_used_bytes Used heap memory
+                    # TYPE jvm_memory_used_bytes gauge
+                    jvm_memory_used_bytes{area="heap"} 123456789
+                    # HELP jvm_memory_max_bytes Max heap memory
+                    # TYPE jvm_memory_max_bytes gauge
+                    jvm_memory_max_bytes{area="heap"} 987654321
+                    """;
         }
     }
 }
