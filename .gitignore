@@ -1,0 +1,39 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Database backups
+backups/
+*.dump
+
+# Logs
+*.log
+
+# Maven build output
+**/target/
+
+# IDE metadata
+.idea/
+.vscode/
+.settings/
+.project
+.classpath
+*.iml
+.vscode/settings.json
+settings.json
+
+# Temporary and OS files
+*.tmp
+*.temp
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
